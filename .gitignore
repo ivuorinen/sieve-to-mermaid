@@ -1,1 +1,49 @@
+# Output of `mise run build`, and of `go build` at the repository root (named after
+# the module path).
 /sieve-to-mermaid
+
+# GoReleaser output from `mise run snapshot`.
+/dist/
+
+# Temporary files.
+/.tmp/
+*.tmp
+
+# Go: test binaries (go test -c), coverage and profiling output, local workspaces.
+# testdata/fuzz stays tracked: inputs that made a fuzz test fail are regression
+# cases.
+*.test
+*.out
+*.prof
+go.work
+go.work.sum
+
+# Personal mise overrides; mise.toml and mise.lock stay tracked.
+mise.local.toml
+mise.*.local.toml
+.mise.local.toml
+.mise.*.local.toml
+
+# Local environment files, which mise or a shell may load.
+.env
+.env.*
+
+# Editors and IDEs.
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# AI coding agents: personal settings, notes, agent memory and worktrees.
+.claude/settings.local.json
+.claude/worktrees/
+.claude/agent-memory-local/
+CLAUDE.local.md
+AGENTS.local.md
+.github/copilot/settings.local.json
+
+# Operating system files.
+.DS_Store
+._*
+Thumbs.db
