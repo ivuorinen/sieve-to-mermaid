@@ -1,0 +1,113 @@
+---
+# yaml-language-server: $schema=https://golangci-lint.run/jsonschema/golangci.jsonschema.json
+version: "2"
+
+# golangci-lint configuration, adapted from ivuorinen/gh-action-readme's.
+# Changes from there: the GitHub-token forbidigo rule and the testutil depguard
+# rule are project-specific and replaced (forbidigo is off: with no rules it
+# bans fmt.Print*, which is this CLI's output); goheader is off (no header
+# template here); depguard holds the module to the standard library; importas
+# has no aliases to enforce, as nothing outside the standard library is
+# imported.
+
+run:
+  timeout: 5m
+  go: "1.27"
+
+linters:
+  default: standard
+
+  enable:
+    # Additional linters beyond standard
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - canonicalheader
+    - contextcheck
+    - depguard
+    - dupl
+    - errname
+    - exhaustive
+    - forcetypeassert
+    - funcorder
+    - goconst
+    - gocritic
+    - gocyclo
+    - godot
+    - godox
+    - gosec
+    - iface
+    - importas
+    - lll
+    - maintidx
+    - misspell
+    - nilerr
+    - nlreturn
+    - nolintlint
+    - perfsprint
+    - prealloc
+    - predeclared
+    - reassign
+    - revive
+    - tagalign
+    - testableexamples
+    - thelper
+    - usestdlibvars
+    - usetesting
+
+  disable:
+    # Disable noisy linters
+    - funlen
+    - wsl
+    - wrapcheck
+
+  settings:
+    lll:
+      line-length: 120
+    misspell:
+      locale: US
+    gocyclo:
+      min-complexity: 10
+    goconst:
+      min-len: 2
+      min-occurrences: 3
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    depguard:
+      rules:
+        # The module has no dependencies outside the standard library.
+        stdlib-only:
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/ivuorinen/sieve-to-mermaid
+    exhaustive:
+      # The parser's switches over token and argument kinds end in a default
+      # case on purpose: it handles every kind not listed.
+      default-signifies-exhaustive: true
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+    - golines
+
+  settings:
+    golines:
+      max-len: 120
+    gofmt:
+      simplify: true
+      rewrite-rules:
+        - pattern: "interface{}"
+          replacement: "any"
+        - pattern: "a[b:len(a)]"
+          replacement: "a[b:]"
+    goimports:
+      local-prefixes:
+        - github.com/ivuorinen/sieve-to-mermaid
+
+issues:
+  max-issues-per-linter: 150
+  max-same-issues: 50
+  fix: true

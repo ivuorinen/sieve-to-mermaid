@@ -1,0 +1,149 @@
+#:schema https://mise.jdx.dev/schema/mise.json
+
+# Adapted from ivuorinen/gh-history.
+#
+# Go is not listed under [tools]: its version comes from go.mod, which stays the
+# single source of truth. Reading go.mod is off by default in mise, so it is
+# enabled here for go alone.
+#
+# mise.lock records each tool's download URL and sha256 for the platforms CI and
+# developers use; installs from it refuse a replaced release asset. lockfile
+# keeps it current when tools change, lockfile_platforms keeps all four
+# platforms in it whichever machine rewrites it, and jdx/mise-action installs
+# with --locked when it is present, so in CI a tool missing from it fails
+# instead of being resolved.
+[settings]
+idiomatic_version_file_enable_tools = ["go"]
+lockfile = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
+
+# Renovate's mise manager bumps these, so a version change is always a commit.
+# golangci-lint replaces gh-history's staticcheck: it runs staticcheck among its
+# linters, configured by .golangci.yml. gomarkdoc writes docs/reference from the
+# Go doc comments (the docs task).
+[tools]
+golangci-lint = "2.15.0"
+goreleaser = "2.20.2"
+svu = "3.4.4"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
+"go:github.com/rillig/gobco" = "1.3.4"
+"go:github.com/princjef/gomarkdoc/cmd/gomarkdoc" = "1.1.0"
+
+[tasks.build]
+description = "Build for the current platform"
+run = 'go build -trimpath -ldflags "-s -w" -o sieve-to-mermaid .'
+
+[tasks.test]
+description = "Run all tests"
+run = "go test ./..."
+
+[tasks.test-race]
+description = "Run all tests with the race detector"
+run = "go test -race ./..."
+
+# `go test -cover` gives statement coverage; gobco -branch adds branch
+# coverage, listing each if, for and switch branch the tests never took.
+# gobco takes one package per run. Paths are passed relative so findings
+# print relative.
+[tasks.test-cov]
+description = "Run tests with statement coverage, then branch coverage with gobco"
+run = '''
+go test -cover ./...
+module=$(go list -m)
+for pkg in $(go list ./...); do
+  target=".${pkg#"$module"}"
+  echo
+  echo "== $pkg"
+  gobco -branch "$target"
+done
+'''
+
+# .golangci.yml sets fix: true for local runs; a gate must report, not fix, or
+# it passes on code it just rewrote.
+[tasks.lint]
+description = "golangci-lint for darwin and linux, reporting without fixing"
+run = [
+  "GOOS=darwin golangci-lint run --fix=false ./...",
+  "GOOS=linux golangci-lint run --fix=false ./...",
+]
+
+[tasks.lint-fix]
+description = "golangci-lint for darwin and linux"
+run = [
+  "GOOS=darwin golangci-lint run ./...",
+  "GOOS=linux golangci-lint run ./...",
+]
+
+# Reachability-aware: only fails on vulnerabilities this code can actually
+# reach, unlike a plain dependency-version scan.
+[tasks.vuln]
+description = "Scan for reachable vulnerabilities with govulncheck"
+run = "govulncheck ./..."
+
+# gomarkdoc renders the doc comments of every package, unexported identifiers
+# included (-u), as docs/reference/<package dir>/README.md. docs/reference is
+# removed first, so a deleted package leaves no page behind. The repository
+# flags give the same source links with or without a git remote. mise renders
+# run scripts as Tera templates, so gomarkdoc's {{.Dir}} sits in a raw block.
+[tasks.docs]
+description = "Regenerate the technical reference in docs/reference from the Go doc comments"
+run = [
+  "rm -rf docs/reference",
+  "gomarkdoc -u --repository.url https://github.com/ivuorinen/sieve-to-mermaid --repository.default-branch main --repository.path / --output 'docs/reference/{% raw %}{{.Dir}}{% endraw %}/README.md' ./...",
+]
+
+# The release path (.goreleaser.yaml, its before hooks and the four
+# cross-builds) otherwise runs for the first time after a tag is pushed, and a
+# failure there leaves a published tag without binaries. goreleaser check also
+# fails on deprecated fields, which a release run only warns about.
+[tasks.snapshot]
+description = "Check the GoReleaser config and build unsigned release artifacts into dist/ without publishing"
+run = [
+  "goreleaser check",
+  "goreleaser release --snapshot --clean --skip=sign,publish",
+]
+
+[tasks.clean]
+description = "Remove build artifacts"
+run = "rm -rf sieve-to-mermaid dist/"
+
+# --local keeps `mise upgrade` to this file; without it, it also rewrites the
+# global mise config. Go itself is not bumped here: its version is the go.mod
+# go line, which Renovate moves.
+[tasks.update]
+description = "Update Go modules and mise tools to their latest versions"
+run = ["go get -u -t ./...", "go mod tidy", "mise upgrade --bump --local"]
+
+[tasks.release]
+description = "Tag and push the next SemVer release (requires a clean main branch)"
+usage = 'arg "<bump>" help="Which part to increase" { choices "patch" "minor" "major" }'
+run = '''
+if ! git diff --quiet || ! git diff --cached --quiet; then
+  echo "Error: working tree is not clean"
+  exit 1
+fi
+if [ "$(git rev-parse --abbrev-ref HEAD)" != "main" ]; then
+  echo "Error: not on main branch"
+  exit 1
+fi
+# svu counts from local tags; without the remote's, it would reuse a version.
+git fetch --tags --quiet origin
+tag=$(svu "$usage_bump")
+# From v2 on, Go requires the major version in the module path (/v2): a v2+ tag
+# on a path without it is invisible to `go get`.
+major=${tag#v}
+major=${major%%.*}
+module=$(go list -m)
+if [ "$major" -ge 2 ] && [ "${module##*/}" != "v$major" ]; then
+  echo "Error: $tag needs the module path $module/v$major in go.mod first"
+  exit 1
+fi
+echo "Releasing $tag..."
+git tag -a "$tag" -m "Release $tag"
+git push origin "$tag"
+echo "Tag $tag pushed. GitHub Actions will build and sign the release."
+'''
+
+[tasks.all]
+description = "Lint, race-enabled tests, vulnerability scan, build and release dry run: the CI gates"
+depends = ["lint", "test-race", "vuln", "build", "snapshot"]

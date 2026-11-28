@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# vim: set ts=2 sw=2 tw=0 fo=cnqoj
+
+version: 2
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - binary: sieve-to-mermaid
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    # Setting ldflags replaces GoReleaser's default, which is what stamps the
+    # version, so main.version is set here explicitly. Without it every release
+    # would fall back to the module version or "dev".
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - formats: [binary]
+    name_template: >-
+      {{- .ProjectName }}_{{ .Os }}-{{ .Arch }}
+      {{- if .Arm }}v{{ .Arm }}{{ end }}
+
+changelog:
+  sort: asc
+  filters:
+    # Matched against the commit subject; the scope and the breaking-change
+    # marker are optional, so docs(readme): and test(parser): are left out too.
+    exclude:
+      - "^(docs|test)(\\(.+\\))?!?:"
+
+signs:
+  - cmd: cosign
+    signature: "${artifact}.bundle"
+    args:
+      - "sign-blob"
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+
+release:
+  name_template: "{{.Tag}}"
+  # The archives are binary-only and cannot carry extra files, so the licence
+  # travels with the release itself.
+  extra_files:
+    - glob: LICENSE
+  footer: >-
+
+    ---
+
+    Released by [GoReleaser](https://github.com/goreleaser/goreleaser).
