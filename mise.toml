@@ -22,7 +22,7 @@ lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
 # linters, configured by .golangci.yml. gomarkdoc writes docs/reference from the
 # Go doc comments (the docs task).
 [tools]
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 goreleaser = "2.20.5"
 svu = "3.4.4"
 "go:golang.org/x/vuln/cmd/govulncheck" = "1.9.0"
